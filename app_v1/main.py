@@ -51,3 +51,35 @@ def get_user(user_id: int):
     if row is None:
         raise HTTPException(status_code=404, detail="user not found")
     return row
+
+class OrderIn(BaseModel):
+    user_id: int
+    amount_cents: int
+
+
+@app.post("/orders", status_code=201)
+def create_order(order: OrderIn):
+    if order.amount_cents <= 0:
+        raise HTTPException(status_code=422, detail="amount_cents must be greater than 0")
+    try:
+        with pool.connection() as conn:
+            row = conn.execute(
+                "INSERT INTO orders (user_id, amount_cents) VALUES (%s, %s) "
+                "RETURNING id, user_id, amount_cents, status, created_at",
+                (order.user_id, order.amount_cents),
+            ).fetchone()
+    except errors.ForeignKeyViolation:
+        raise HTTPException(status_code=404, detail="user not found")
+    return row
+
+
+@app.get("/orders/{order_id}")
+def get_order(order_id: int):
+    with pool.connection() as conn:
+        row = conn.execute(
+            "SELECT id, user_id, amount_cents, status, created_at FROM orders WHERE id = %s",
+            (order_id,),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="order not found")
+    return row
